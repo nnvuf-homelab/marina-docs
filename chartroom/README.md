@@ -35,6 +35,24 @@ page boundaries accurate as saved history grows. Knowledge-building chat in
 Research requires the conversation and learning capabilities to be enabled by
 Lighthouse; Advanced manual-source runs remain a separate workflow.
 
+In Research chat, **Update search plan** first asks MARINA whether new evidence
+is necessary, using the opened research's persisted history and acquired sources.
+For combining or refining existing findings, the rail offers **Send without
+search**, with no MCP call or public query. Private research remains available
+when connectors are disabled. New Microsoft documentation searches still require
+an enabled connector and explicit approval of the exact public query.
+
+**Prepare reviewed knowledge draft** generates one report from the opened
+research's history and available evidence through the selected completed turn,
+not just its latest answer or the currently displayed history page. Long inputs
+are summarized in bounded batches; the report discloses summary limitations and
+evidence gaps. Unsupported synthesis, invalid citations, and sources changed
+during generation fail explicitly. Publication still requires reviewing and
+approving the exact saved version and hash.
+
+This source change requires promoting Lighthouse before Chartroom; it does not
+authorize a live rollout or automatically resume releases.
+
 ## Development
 
 ```sh
