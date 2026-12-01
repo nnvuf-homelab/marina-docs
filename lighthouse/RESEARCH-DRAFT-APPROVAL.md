@@ -1,21 +1,26 @@
 # Bounded Research with Draft Approval
 
-**Status: in progress - manual-source vertical slice implemented locally; not deployed.**
+**Status: implemented and deployed for Microsoft Learn research and manual-source
+draft approval. Authenticated, owner-driven production acceptance is still
+pending. The agentic RAG conversation-worker changes are implemented in source
+but still require image promotion and the production rollout gate.**
 
 This feature extends the [Lighthouse development plan](DEVELOPMENT-PLAN.md).
 
 ## Use case and scope
 
-The agreed use case is: "Tell me about Azure Foundry." MARINA first searches
-the owner's saved knowledge. If that evidence cannot support an answer and the
-user has enabled research for this request, MARINA discovers relevant public
-sources, acquires and indexes bounded evidence, and saves a cited summary as a
-draft. Clicking **Approve** makes that exact report version ready for citation.
-Research permission is not publication approval.
+The agreed use case is: "Tell me about Azure Foundry." Conversation mode answers
+from the owner's saved knowledge. Research mode can search Microsoft Learn after
+the owner approves the exact public query, then gather evidence and prepare a
+knowledge draft. Separately, manual-source research accepts a small list of
+owner-supplied URLs. Clicking **Approve** makes that exact draft version ready
+for citation. Research permission is not publication approval.
 
-This is interactive research, not `knowledge-learning`. It is a concrete,
-bounded exception to the deferred research scope, not authorization for
-unrestricted crawling, model training, or live cluster changes. Follow the
+This is user-directed research, separate from background knowledge lifecycle
+learning. The Chartroom Research conversation uses the durable
+`knowledge-learning` connector workflow; manual URL acquisition uses the
+`knowledge-worker` research queue. It is not authorization for unrestricted
+crawling, model training, or live cluster changes. Follow the
 [research and workload boundaries](../Infrastructure/docs/analysis/agentic-knowledge-system.md)
 without treating the full target architecture as already implemented.
 
@@ -26,17 +31,44 @@ without treating the full target architecture as already implemented.
 - Trawler already provides controlled single-URL public HTTPS acquisition,
   provenance, retained outcomes, retries, and an operator-authenticated upload
   helper. See [Trawler's contract](../trawler/README.md).
-- Automatic search discovery is missing. Durable research runs, versioned reports,
-  publication approval, and draft-aware retrieval are implemented in the local
-  manual-source backend slice described below; live acceptance is still pending.
-- The current source-first answer path returns selected source excerpts, not
-  newly authored research summaries. Add a separately evaluated research-summary
-  path; preserve the accepted source-first question behavior.
+- Research conversations can use the allow-listed Microsoft Learn MCP
+  connector after the owner enables it and approves the exact public query;
+  private conversation text is not sent as the search query. This is not
+  general web search.
+- The manual-source research-run API, durable worker, staging boundary,
+  versioned reports, exact-hash publication approval, and Chartroom review UI
+  are implemented and deployed. Live readiness was verified on 2026-11-10;
+  an authenticated end-user run through publication has not yet been accepted.
+- Question-mode conversations use the agentic RAG worker: it decomposes a
+  request into at most five answer parts, searches for each part plus the
+  original question, and selects evidence across those searches within the
+  configured context budget. Multipart generation must return a result for
+  every part; unsupported parts are disclosed instead of silently omitted.
+  Answers remain constrained to retrieved passages and citations. Recent
+  conversation context can resolve follow-ups, but is not treated as evidence.
+  Exact code/command requests preserve source text. The model's hidden
+  reasoning is not returned.
+- Research-mode conversations remain a separate workflow. `knowledge-learning`
+  uses the owner-approved Microsoft Learn query and produces a cited response;
+  it does not claim question-mode turns. Neither mode automatically starts a
+  manual research run when evidence is insufficient.
+- General web discovery beyond Microsoft Learn is not configured. Any later
+  provider integration must preserve bounded budgets, source review, and the
+  existing publication gate.
 - An ordinary document upload is not a staging mechanism: once ingestion finishes,
   that document becomes retrievable. Research requires an explicit visibility
   boundary before reusing ingestion.
 
+The UI keeps these paths distinct: **Conversations** answers from the library;
+**Research** gathers external evidence and prepares a reviewed draft. The
+question-mode conversation worker runs in `agentic-rag`; its desired Fleet
+replica is now one, subject to image promotion and the separate rollout gate.
+
 ## Workflow and approval rules
+
+These are the target safety rules. In the deployed UI, library Q&A and Research
+are separate modes; insufficient evidence in a Q&A does not automatically start
+a research run.
 
 1. Search authorized saved knowledge and assess evidence sufficiency. A dependency
    outage is an error, not evidence that the topic is unknown. If research is
@@ -79,26 +111,31 @@ reuse must preserve owner and publication scope. A generated report must remain
 distinguishable from primary evidence so it cannot corroborate itself in later
 research.
 
-## Ownership and proposed API
+## Ownership and API
 
-- `agentic-rag` identifies an evidence gap and requests a run through
-  `knowledge-api`; it does not fetch URLs or mutate the corpus directly.
+- `knowledge-api` owns authenticated conversation/research APIs, durable turn
+  submission, and persisted conversation state. `agentic-rag` claims only
+  question-mode turns and performs bounded query planning, Qdrant retrieval,
+  and cited answer synthesis. It uses the shared authorization/publication checks
+  and does not fetch external URLs or mutate the corpus.
 - `knowledge-api` owns authenticated run submission, report review, exact-version
   approval, withdrawal, and the publication boundary.
 - `knowledge-worker` owns durable research orchestration, acquisition handoff,
   staged ingestion, report generation/verification, and publication work.
   Separate job kinds and dispatch explicitly: the existing ingest/delete worker
   must not claim research jobs as deletion work.
+- `knowledge-learning` owns Research-mode conversation turns, allow-listed
+  Microsoft Learn connector calls, and auxiliary evidence save/publication jobs;
+  it does not claim question-mode turns or publish library documents without the
+  separate draft review and approval action.
 - Trawler owns public acquisition and SSRF enforcement. It must not receive
   browser sessions, Lighthouse bearer tokens, or database/vector credentials.
   Design a narrow, owner-bound asynchronous handoff; do not retain user session
   cookies in queued jobs or reuse read-only MCP tokens for writes.
 - Chartroom owns the research toggle, destination selection, run progress,
   draft/evidence review, and explicit approval action.
-- `knowledge-learning` remains unchanged; later feedback, freshness, and tuning
-  may consume reviewed research outcomes.
 
-Proposed owner-scoped routes, to finalize before implementation:
+Implemented owner-scoped routes:
 
 | Route | Purpose |
 | --- | --- |
@@ -113,23 +150,28 @@ Proposed owner-scoped routes, to finalize before implementation:
 
 ## Implementation sequence and exit gates
 
-1. **Persistence and visibility first:** add research runs, separate research jobs,
-   report versions, evidence associations, and approval records through additive
-   migrations. Enforce owner and publication checks in search, questions, direct
-   source access, and post-generation citation rechecks before enabling acquisition.
-   Keep workload-only services inside their workload packages, one top-level
-   class per module; retain `workload.py` as the composition entry.
-2. **Manual-source vertical slice:** accept a small list of permitted public URLs
-   in an explicitly submitted research run. Reuse Trawler for fetches, stage
-   evidence, save a verified draft, and implement exact-version approval.
-   This proves the workflow before adding autonomous source selection.
-3. **Bounded automatic discovery:** integrate a configured search provider, evidence
-   sufficiency routing, budgets, cancellation, durable retries, and duplicate-run
-   handling. Use the same review/publication path as manual-source runs.
-4. **Review UI and recovery:** wire Chartroom progress and approval; extend
-   backup/restore, deletion, vector rebuild, readiness, and metrics to research
-   data and staged artifacts. Deployment configuration remains a separate
-   Infrastructure/Fleet handoff with no automatic production rollout.
+1. **Persistence and visibility (implemented):** research runs, separate
+   research jobs, report versions, evidence associations, and approval records
+   through additive migrations. Enforce owner and publication checks in search,
+   questions, direct source access, and post-generation citation rechecks before
+   enabling acquisition. Keep workload-only services inside their workload
+   packages, one top-level class per module; retain `workload.py` as the
+   composition entry.
+2. **Manual-source vertical slice (implemented and deployed):** accept a small
+   list of permitted public URLs in an explicitly submitted research run. Reuse
+   Trawler for fetches, stage evidence, save a verified draft, and implement
+   exact-version approval. This proves the workflow before adding autonomous
+   source selection.
+3. **Broader bounded discovery (not implemented):** add a configured search
+   provider beyond Microsoft Learn, evidence-sufficiency routing, budgets,
+   cancellation, durable retries, and duplicate-run handling. Reuse the same
+   review/publication path; do not silently send private conversation text to a
+   provider.
+4. **Review UI and recovery (UI and deterministic recovery paths implemented;
+   live restore acceptance pending):** Chartroom progress and approval are
+   wired. Backup/restore, deletion, vector rebuild, readiness, and metrics
+   include research data and staged artifacts. Any future runtime changes still
+   require a separate Infrastructure/Fleet handoff and explicit rollout gate.
 
 Acceptance requires:
 
@@ -154,9 +196,10 @@ Acceptance requires:
 
 ## Implementation progress
 
-The local Lighthouse implementation now includes the first manual-source slice:
+The deployed Lighthouse and Chartroom implementation includes the manual-source
+slice:
 
-- Additive `0003` migration for owner-scoped runs, isolated research jobs,
+- Additive migration chain for owner-scoped runs, isolated research jobs,
   immutable report versions, source lineage, and decision history.
 - One-to-three explicitly supplied HTTPS URLs are acquired by the durable
   knowledge-worker research queue through Trawler's existing single-URL API.
@@ -186,23 +229,40 @@ The local Lighthouse implementation now includes the first manual-source slice:
   deterministic local checks; an actual backup/restore round-trip remains to
   be verified.
 
-This is not yet autonomous discovery or a complete release. The summary uses
-the configured structured answer model and constrains citations to supplied
-chunks, but does not independently verify every generated claim; human review
-is mandatory. Research has no Chartroom UI, search-provider discovery,
-replacement-version workflow, or production runtime wiring. Those remain
-separate implementation and acceptance gates.
+The deployed Research workspace supports Microsoft Learn queries when the owner
+has enabled the connector and approved the exact query. The connector restricts
+results to `learn.microsoft.com` and bounds tool calls, response bytes, and
+elapsed time. The Chartroom UI separates the private conversation message from
+the public search query; only the approved query is sent to Microsoft Learn.
 
-### Local validation (2026-11-05)
+Remaining gaps: general web search outside Microsoft Learn, a handoff from an
+insufficient-evidence conversation into a research run, replacement-version
+workflow, an authenticated end-user production acceptance run, and a real
+research-aware backup/restore round-trip. Generated claim support is not
+independently proven by the model; owner review remains mandatory.
 
-- Full Lighthouse suite: **290 passed, 10 skipped**, using SQLite and fake
-  model/vector/storage dependencies for the new workflow. PostgreSQL-specific
-  and opt-in live integrations were not exercised in this run.
-- Tests cover staged-source isolation, exact-hash approval, approved report
-  retrieval with primary-evidence lineage, rejection, withdrawal, cross-owner
-  access, idempotent submission, cancellation, expired leases, retained-source
-  storage retries, partial vector-write recovery, reindexing, and citation
-  invalidation after supporting-evidence deletion.
-- Source distribution and wheel builds passed; the API contract was regenerated.
-- No production mutation or rollout was performed. Live Trawler/model acceptance
-  and a real research-aware backup/restore round-trip remain outstanding.
+### Validation and live status (2026-11-10)
+
+- Full Lighthouse backend and evaluation suite: **307 passed, 10 skipped**,
+  using local fixtures for application behavior. These tests do not establish
+  live model quality or a production research publication.
+- Chartroom unit tests: **26 passed**. Research browser E2E: **24 passed**,
+  including manual submission, durable reload, exact-version review,
+  asynchronous publication, and withdrawal using test fixtures.
+- Chartroom production build and ESLint passed.
+- Read-only cluster checks: Lighthouse API, knowledge worker (including the
+  research worker), and learning worker all reported Ready; conversation,
+  learning, and connector capabilities were enabled. The API exposed research
+  run/report decision routes, and `MARINA_TRAWLER_URL` was configured.
+- The deployed Chartroom entrypoint referenced the same Vite JS/CSS asset names
+  as the local production build.
+
+Local test coverage includes staged-source isolation, exact-hash approval,
+approved report retrieval with primary-evidence lineage, rejection, withdrawal,
+cross-owner access, idempotent submission, cancellation, expired leases,
+retained-source storage retries, partial vector-write recovery, reindexing, and
+citation invalidation after supporting-evidence deletion.
+
+- No live research run, model generation, approval, or production mutation was
+  performed during this verification. An authenticated user must still accept
+  the real-source-to-approved-library workflow.

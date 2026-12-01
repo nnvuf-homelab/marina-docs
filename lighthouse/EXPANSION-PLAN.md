@@ -19,8 +19,10 @@ pass again before any milestone is called complete.
 | Fleet | Promotes all four releases; drift detection enabled |
 | Shipyard | Builds, tests, and opens promotion pull requests |
 
-Inactive by design: `agentic-rag` and `knowledge-learning` run at zero replicas.
-Do not scale them until a milestone below requires them.
+`agentic-rag` now has bounded question-mode conversation work and a desired
+replica count of one in the Fleet release. The source change is not active
+cluster state until its image is promoted and the Fleet rollout gate is cleared.
+`knowledge-learning` remains the Research-mode and evidence-publication worker.
 
 ## 2. Gate 0 - establish the v1.0 baseline
 

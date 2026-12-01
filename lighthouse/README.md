@@ -15,20 +15,23 @@ MARINA's authenticated document backend. Python 3.10+; one image, four roles:
 
 | Role | Mounted domain routes | Required runtime dependencies |
 | --- | --- | --- |
-| `knowledge-api` | Collections, documents, sources, search, questions | PostgreSQL, private original storage, Qdrant, Ollama embeddings/generation, auth |
-| `knowledge-worker` | None; leased background ingestion/deletion | PostgreSQL, private original storage, Qdrant, Ollama embeddings, auth configuration |
-| `agentic-rag` | Questions only | PostgreSQL, Qdrant, Ollama embeddings/generation, auth |
-| `knowledge-learning` | None; scaffold only | None |
+| `knowledge-api` | Collections, documents, sources, search, conversation/research APIs | PostgreSQL, private original storage, Qdrant, Ollama embeddings/generation, auth |
+| `knowledge-worker` | None; leased ingestion/deletion and manual-source research | PostgreSQL, private original storage, Qdrant, Ollama embeddings/generation, auth configuration |
+| `agentic-rag` | Direct questions and durable question-mode conversation turns; bounded query planning, multi-query retrieval, grounded answer synthesis | PostgreSQL, Qdrant, Ollama embeddings/generation, auth |
+| `knowledge-learning` | Durable Research-mode turns and Microsoft Learn connector jobs; does not claim question-mode turns | PostgreSQL, private original storage, Qdrant, Ollama generation, auth configuration |
 
 Every role preserves `/healthz`, `/ready`, `/v1/about`. Liveness does not check
 dependencies. Readiness returns 503 with boolean checks for missing configuration,
 unapplied migration, unavailable dependencies, absent exact model tags, invalid
-vector dimensions, or a stalled worker. Learning reports `capability: scaffold`;
-it is not a learning implementation. Runtime requires PostgreSQL; SQLite is only
-used by deterministic tests.
+vector dimensions, or a stalled worker. The agentic RAG readiness check includes
+its question-turn worker when conversations are enabled. Runtime requires
+PostgreSQL; SQLite is only used by deterministic tests.
 
-Learning is optional in Compose (`docker compose --profile learning up -d`);
-the default MVP startup runs only the other three roles.
+Research connector processing is optional in Compose
+(`docker compose --profile learning up -d`). The default stack includes
+`agentic-rag`; when conversations are enabled, it claims question-mode turns.
+The optional `knowledge-learning` role claims Research-mode turns and auxiliary
+evidence-publication jobs, so the two workers do not compete for the same turn.
 
 Infrastructure owns live cluster storage, authentication, secrets, ingress and
 runtime settings. This repository owns backend code, migrations and **local**

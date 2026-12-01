@@ -188,19 +188,26 @@ budget. A generation stopped by its token limit returns an explicit dependency
 error, not a truncated success. Dependency outages, invalid/unknown citations,
 timeouts, and concurrency saturation are regression-tested separately.
 
-The current source-first adapter selects source excerpts using their section
-headings as context, then constructs answers from exact stored text.
-Prose is split into sentences, but fenced code within a supplied chunk is one
-excerpt: comments, blank lines, indentation and sentence-like strings remain
-unchanged. Code comments do not become section headings. This does not join
-code blocks split across ingestion chunks, reconstruct missing delimiters, or
-guarantee that the model selects every requested part. Excerpt IDs are internal;
-they do not implement user-requested numbered steps.
-It does not freely compose answers or rely on a same-model factual auditor.
-One selection call is bounded by `MARINA_MODEL_TIMEOUT` (90 seconds by default).
-Invalid selection output, unknown IDs, truncation, excessive answer length,
-timeouts, and concurrency saturation remain dependency errors, not abstentions.
-The client/proxy retain a conservative 600-second budget including retrieval.
+The question-mode adapter decomposes a request into at most five answer parts,
+searches each part and the original question, then synthesizes from the
+deduplicated authorized passages. Evidence selection is spread across those
+searches within the configured context budget. Multipart output must account for
+every planned part; unsupported parts are disclosed rather than silently
+omitted. Recent conversation context can resolve follow-up references but is not
+evidence. Exact code/command requests retain the source-preserving selector:
+fenced code, comments, blank lines, indentation, and delimiters remain
+unchanged. Numbered requests still use their bounded structured path. This is a
+bounded plan/retrieve/synthesize flow, not an unrestricted tool loop or an
+automatic handoff to external research.
+
+The planner, batched embedding request (up to six queries), and synthesis calls
+are each bounded by `MARINA_MODEL_TIMEOUT` (90 seconds by default).
+The adapter caps each generation at 1,024 output tokens and uses an 8,192-token
+model context, while the service caps supplied evidence by its character budget.
+A generation stopped by its token limit returns an explicit dependency error,
+not a truncated success. Invalid plans, unknown citations, timeouts, and
+concurrency saturation remain errors, not successful fallbacks. The client/proxy
+retain a conservative 600-second budget including retrieval.
 
 Validate the exact-source requirement explicitly:
 

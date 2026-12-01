@@ -241,9 +241,12 @@ Change Fleet's `spec.suspend` to false only after secrets, backing services,
 model/forward-auth configuration, and backup preparation pass, and approved images are
 promoted. Flux then runs the initialization hook before application rollout.
 Suspension is a temporary production safety hold, not another environment.
-Start just knowledge-api and knowledge-worker; agentic-rag and learning remain
-at zero replicas because they are not needed for the current UI/API path.
-This reduces duplicate model capacity and keeps the single UI/API path.
+Run `agentic-rag` alongside `knowledge-api`, `knowledge-worker`, and
+`knowledge-learning` after the same gates pass. `agentic-rag` claims only
+question-mode conversation turns; `knowledge-learning` handles Research-mode
+turns and evidence-publication jobs. Their queue claims are mode-scoped to avoid
+duplicate processing. The agentic RAG replica adds Ollama load, so verify model
+capacity and readiness after promotion before resuming Chartroom.
 
 Users sign in once through Authentik forward-auth at the edge. Chartroom's
 same-origin API calls carry the Authentik session cookie and its exact

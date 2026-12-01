@@ -35,6 +35,13 @@ page boundaries accurate as saved history grows. Knowledge-building chat in
 Research requires the conversation and learning capabilities to be enabled by
 Lighthouse; Advanced manual-source runs remain a separate workflow.
 
+The workspace destinations have browser routes: `/library`, `/conversations`,
+`/research`, `/activity`, and `/settings`; `/` also opens Library. Refresh and
+browser Back/Forward restore the destination. Collection selection, open
+conversations, tabs, and unsaved work are not restored by these routes; after
+reload the first available collection is selected. Token mode still requires
+reconnecting after reload. Unknown paths show a page-not-found message.
+
 In Research chat, **Update search plan** first asks MARINA whether new evidence
 is necessary, using the opened research's persisted history and acquired sources.
 For combining or refining existing findings, the rail offers **Send without

@@ -49,6 +49,53 @@ Shipyard preserves release overrides during regeneration. Do not resume the
 production releases until prerequisites pass; their initialization hook must
 complete before rollout, followed by live acceptance checks.
 
+## Follow-up: multipart answer completeness
+
+**Status: planned only, recorded on 2026-11-08. No implementation or deployment
+is authorized by this plan.**
+
+Authenticated production acceptance passed sign-in, upload, ingestion, and
+CSRF checks, then failed the broad multipart answer assertion. The response
+included supported prerequisites, installation, and authentication instructions,
+but omitted the requested configuration instructions (`Replace PROJECT_URL`
+and `Replace MODEL_ID`). Later browser assertions were not reached. The
+synthetic document and conversation were cleaned up; an empty test collection
+remains because there is no collection-delete API.
+
+The returned statements were supported, but the answer was incomplete.
+Whether retrieval omitted configuration evidence or model selection dropped
+supplied evidence is not yet established. Current validation checks response
+structure and citation membership, not coverage of every requested part.
+
+Planned work:
+
+1. Reproduce using the synthetic acceptance fixture and inspect retrieved
+   chunks and selected excerpt IDs without logging private user content.
+2. Locate the omission in retrieval, context budgeting, excerpt splitting, or
+   source selection before choosing a fix.
+3. Select supporting evidence per requested part while preserving source-only
+   answers, authorization, and exact citation checks.
+4. Validate coverage before marking an answer complete. Decide the partial-answer
+   response contract before implementation, and explicitly identify unsupported
+   parts rather than silently returning partial success.
+5. Add deterministic regression tests for omitted parts, missing and irrelevant
+   evidence, commands, citations, and existing numbered-answer behavior.
+6. Run targeted and full tests, then repeat acceptance against the deployed
+   model and record measured results.
+
+Acceptance criteria:
+
+- The broad fixture includes every requested supported instruction and excludes
+  unrelated storage maintenance.
+- Unsupported requested operations are neither invented nor silently omitted.
+- Every returned instruction remains grounded in an authorized exact source.
+- Numbered responses, source inspection, and UI error handling remain compatible.
+- Real-model results are repeatable; model self-assessment alone does not prove
+  semantic completeness.
+
+Do not weaken test expectations, add fixture-specific keyword rules, or rely
+solely on stronger prompting.
+
 ## Goal and scope
 
 Deliver a single-user, authenticated first release that lets a user upload
