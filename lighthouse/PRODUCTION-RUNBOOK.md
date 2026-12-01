@@ -103,6 +103,12 @@ HTTP/authentication behavior is unchanged.
    install `nomic-embed-text:v1.5` (768 dimensions) and `qwen2.5:7b`, and verify
    exact tags/digests. Local CPU quality acceptance does not prove cluster GPU
    latency or memory capacity. Do not substitute an unevaluated family/tag.
+   The Infrastructure example stages `gemma4:12b-it-qat` at 65536 tokens as a
+   candidate only. Before switching, evaluate the exact installed digest,
+   verify GPU memory and latency at the chosen context and concurrency, and
+   promote a Lighthouse image that reads `MARINA_MODEL_CONTEXT_TOKENS`.
+   Keep the existing model available for rollback. The model context window
+   does not change Lighthouse's separate evidence character budgets.
 6. Browser authentication uses `MARINA_AUTH_MODE=forwardauth` with the
    **existing** Authentik `homelab-forward-auth` proxy provider and embedded
    outpost. No OAuth provider, callback URI, client secret, or manually pasted
@@ -142,6 +148,7 @@ HTTP/authentication behavior is unchanged.
    reviewing the Authentik mapping and client registration. No OAuth client
    secret is needed by Lighthouse.
 7. Fill the nonsecret `LIGHTHOUSE_OLLAMA_URL`, model names, embedding dimensions,
+   `LIGHTHOUSE_MODEL_CONTEXT_TOKENS`,
    and `CLOUDFLARE_DOMAIN` in Infrastructure's local `.env`.
    Provision against the exact approved kubectl context:
 

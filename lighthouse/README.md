@@ -166,9 +166,11 @@ Required model configuration: `MARINA_EMBEDDING_MODEL`,
 `MARINA_GENERATION_MODEL`, `MARINA_EMBEDDING_DIMENSIONS`. Use **exact** tags as
 reported by `ollama list`; the configured dimension must match the embedding
 model. Hardware/model choices are deliberately operator decisions, not a claim
-of evaluated quality. Example candidates to evaluate are `nomic-embed-text:v1.5`
-(768 dimensions) and `qwen2.5:3b`, but neither is configured or downloaded
-automatically. Install your chosen models explicitly:
+of evaluated quality. The local example selects `gemma4:12b-it-qat` with
+`MARINA_MODEL_CONTEXT_TOKENS=65536` as an unevaluated candidate. Choose an
+embedding model separately; models are not downloaded automatically. The
+Compose Ollama image is pinned to 0.30.9, matching the cluster GPU image.
+Install your chosen models explicitly:
 
 ```powershell
 docker compose exec ollama ollama pull <chosen-exact-embedding-tag>
@@ -177,6 +179,13 @@ docker compose exec ollama ollama list
 docker compose up -d --build
 Invoke-RestMethod http://127.0.0.1:8080/ready
 ```
+
+The context setting defaults to 8192 if omitted. It affects each generation
+request, not the separate evidence character budgets or the 1024-token output
+limit. Verify actual GPU allocation, latency, and answer quality at 65536 before
+production use; local Compose does not itself configure GPU passthrough. An
+existing `.env` must be updated explicitly; changing the example does not
+reconfigure a running installation.
 
 The one-shot `initialize` service applies Alembic migrations under a PostgreSQL
 advisory lock, initializes private original storage, verifies that every

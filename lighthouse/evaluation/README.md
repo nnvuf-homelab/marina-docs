@@ -23,6 +23,18 @@ quotation check; command contents, comments, indentation and blank lines are
 not rewritten. The older `run.py --source-first` check remains intentionally
 strict about exact quotations and does not strip numbered formatting.
 
+To evaluate the proposed replacement at 64K against an authorized endpoint
+with the exact model already installed:
+
+```powershell
+python evaluation\answer_quality.py --ollama-url http://127.0.0.1:11435 --model gemma4:12b-it-qat --context-tokens 65536 --repeat 3 --output evaluation-report-gemma-64k.json
+```
+
+This adapter-only fixture gate is not a full production acceptance. Record GPU
+allocation and latency, then run the full retrieval and factual-review gates
+with the candidate before changing production. The report records the requested
+model and context, not proof that the entire model ran on the GPU.
+
 For isolated upload/index/retrieval/answer/source/deletion acceptance with real
 embeddings and generation, including single-/two-chunk retrieval and unchanged
 PDF page references, run:
@@ -182,8 +194,8 @@ logs with the evaluation results. Evaluate replacement models on the whole
 dataset, not only the previously failing questions. Model tags can change
 upstream: repeating acceptance is required after their digest changes.
 
-The adapter bounds generation to 1,024 output tokens and an 8,192-token model
-context, while the service bounds supplied evidence by configured character
+The adapter bounds generation to 1,024 output tokens and a configurable model
+context (8,192 tokens by default), while the service bounds supplied evidence by configured character
 budget. A generation stopped by its token limit returns an explicit dependency
 error, not a truncated success. Dependency outages, invalid/unknown citations,
 timeouts, and concurrency saturation are regression-tested separately.
@@ -202,7 +214,7 @@ automatic handoff to external research.
 
 The planner, batched embedding request (up to six queries), and synthesis calls
 are each bounded by `MARINA_MODEL_TIMEOUT` (90 seconds by default).
-The adapter caps each generation at 1,024 output tokens and uses an 8,192-token
+The adapter caps each generation at 1,024 output tokens and uses the configured
 model context, while the service caps supplied evidence by its character budget.
 A generation stopped by its token limit returns an explicit dependency error,
 not a truncated success. Invalid plans, unknown citations, timeouts, and
