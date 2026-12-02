@@ -113,12 +113,52 @@ files, and refusal to prune an unverified archive. Disposable databases and
 test archives were removed. This is not a production backup or credential
 decryption acceptance.
 
-At this checkpoint the `trawler` database is absent and Trawler remains stopped.
-No scheduled Trawler backup is installed. The operator removed database TLS as
-a rollout prerequisite on 2026-12-02; the server's `ssl=off` setting is not a
-blocker. Dedicated-role authentication, production backup/restore verification
-and controlled startup remain required. This documentation change does not
-initialize the database, activate backups or resume the release.
+The operator removed database TLS as a rollout prerequisite on 2026-12-02;
+the server's `ssl=off` setting is not a blocker. Production backup/restore
+verification and controlled startup remain required.
+
+### Dedicated database provisioned - 2026-12-02
+
+The operator explicitly authorized creation of the `trawler` database and role
+on the existing PostgreSQL server. The database is owned by `trawler`; the role
+uses the existing Vault-backed `trawler-postgres` password. It has no
+superuser, database-creation, role-creation, replication or row-security-bypass
+privileges and no role memberships. PUBLIC database privileges were revoked.
+Lighthouse's `marina` database and role were not modified.
+
+Verified password-authenticated TCP login, rejection of an incorrect password,
+database ownership and transactional create/insert/read permissions. The write
+probe was rolled back: no application tables have been initialized. The former
+SQLite journal was explicitly deleted, so there is no journal to migrate.
+Trawler remains at zero replicas; no backup schedule or application rollout
+was activated. Lighthouse API and worker both remained Ready at 1/1.
+
+The initial helper pods scheduled on `orangepi-worker` could not resolve the
+PostgreSQL Service or reach its pod IP. Provisioning instead ran through
+authenticated Kubernetes exec in the existing PostgreSQL pod, using its own
+non-loopback IP for password-authentication verification. This does not prove
+application-to-database connectivity from other pods. All three temporary helper
+Jobs and their pods were removed.
+
+### Cross-node database connectivity - 2026-12-03
+
+After an operator-requested K3s control-plane restart, node-pinned PostgreSQL
+client Jobs on `windows-master` and `orangepi-worker` each completed four
+checks over 90 seconds: Service DNS, the dedicated role's authenticated login,
+temporary-table writes and reads, and rejection of an incorrect password.
+A separate Orange Pi Job in `marina-fetch` verified Service DNS and TCP
+readiness over the same period; it did not authenticate using the application
+Secret. The published Trawler image also passed four authenticated checks on
+`windows-master`, but its digest has no ARM64 image, so it could not be used
+on the Orange Pi. Temporary test Jobs were removed.
+
+Both nodes reported the VXLAN backend after the restart. The WSL startup task
+was running the port-registration watcher documented in Infrastructure's
+WSL2 architecture ADR. The check did not establish the cause of the earlier
+concurrent backend changes or verify behavior after a Windows reboot.
+Lighthouse's worker had intermittent model readiness failures before the
+restart and recovered to Ready afterward. Trawler remains stopped; production
+backup and release gates are unchanged.
 
 ### Controlled migration
 
