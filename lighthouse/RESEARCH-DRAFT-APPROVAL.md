@@ -7,6 +7,37 @@ but still require image promotion and the production rollout gate.**
 
 This feature extends the [Lighthouse development plan](DEVELOPMENT-PLAN.md).
 
+## Managed MCP connector work in progress
+
+The Trawler-managed connector implementation is disabled by default and is not
+approved for production rollout. Lighthouse plans calls and records the owner's
+approval; Trawler owns connector credentials, discovery and external MCP calls.
+Chartroom displays the connector endpoint, tool and exact JSON arguments before
+approval. Tool permissions and connector configuration are per owner. The model
+may include private information in its proposed arguments, so the owner must
+review the entire JSON object. Arbitrary tools may have side effects.
+
+The managed mode replaces, rather than migrates, the legacy Microsoft Learn
+configuration. Users must add `https://learn.microsoft.com/api/mcp` as a
+connector without authentication, discover its tools and grant permissions
+again. Legacy pending plans cannot execute in managed mode. Disabling managed
+mode restores the legacy configuration but does not migrate managed credentials.
+One approved plan permits one tool invocation; fetching a URL or invoking
+another tool needs another reviewed plan. MCP output is attributed to the
+connector endpoint, not independently verified as a primary source.
+
+Trawler records each approved turn ID before invoking a tool and retains
+successful results. A timeout, crash or failed response can leave the outcome
+uncertain: retries with that ID do not execute the tool again. Inspect the
+external system before explicitly approving a new plan. Cancellation cannot
+undo a call already sent. At-most-once protection depends on the durable
+Trawler journal; do not restore an older journal and resume queued turns without
+reconciling potentially completed calls first.
+
+See [Trawler's connector configuration and recovery gates](../trawler/README.md#managed-mcp-connectors)
+before any rollout. Secure service-to-service TLS, backup/restore acceptance,
+release ordering and live end-to-end verification remain required.
+
 ## Use case and scope
 
 The agreed use case is: "Tell me about Azure Foundry." Conversation mode answers

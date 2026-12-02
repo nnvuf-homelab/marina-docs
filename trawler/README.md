@@ -1,8 +1,53 @@
 # Trawler
 
-MARINA's single-URL, operator-controlled HTTPS acquisition service. It fetches
+MARINA's operator-controlled HTTPS acquisition service. It fetches
 and normalizes public text, retains provenance and durable outcomes, and hands
 documents to Lighthouse through the existing upload API.
+
+## Managed MCP connectors
+
+The connector implementation is disabled unless both
+`TRAWLER_CONNECTOR_ENCRYPTION_KEY` and `TRAWLER_CONNECTOR_SERVICE_TOKEN` are
+configured. Lighthouse additionally requires `MARINA_CONVERSATIONS_ENABLED`,
+`MARINA_LEARNING_ENABLED`, `MARINA_CONNECTORS_ENABLED`,
+`MARINA_TRAWLER_CONNECTORS_ENABLED`, `MARINA_TRAWLER_CONNECTOR_URL`, and
+`MARINA_TRAWLER_CONNECTOR_TOKEN`. The two service tokens must match and contain
+at least 32 printable ASCII characters. Generate the encryption key as 32 random
+bytes encoded with standard Base64; keep it separate from the token and journal.
+For local development only, loopback HTTP is allowed. Other connector traffic
+requires HTTPS with certificate validation; the existing private HTTP Kubernetes
+Service does not meet that requirement. Do not expose Trawler publicly.
+
+Store both secrets in approved local-only or Vault-backed workflows, never in
+Git. User API keys are encrypted with AES-GCM in the Trawler SQLite journal;
+the encryption key is not stored there. The journal also contains connector
+metadata and retained MCP results, which may contain sensitive data and are not
+encrypted by this feature. Protect filesystem access, backups and transport.
+Authentication header names and prefixes are also stored in plaintext; put
+the secret itself only in the API-key field.
+Connector endpoints are public HTTPS without URL query credentials; API keys
+are sent in the user-selected header and prefix. Redirects and private DNS
+destinations are rejected. Only MCP Streamable HTTP is supported.
+
+Back up the journal and its encryption key separately using protected off-node
+storage and test recovery before enabling this feature. Losing the key makes
+stored credentials unrecoverable. Master-key rotation/re-encryption is not
+implemented: replacing the key alone breaks existing credentials. Individual
+users can replace their API keys, which disables the connector and clears tool
+permissions until rediscovery. Retained call IDs are required to prevent replay;
+restoring an older journal may lose those IDs, so suspend workers and reconcile
+possibly completed external calls before any restart. No live restore has been
+validated for this feature.
+
+Production remains gated on a private HTTPS endpoint with trusted certificates,
+restricted service access, persisted single-writer journal, secret provisioning,
+tested backups and recovery, and owner-verified end-to-end acceptance. Configure
+the application image and Fleet release separately from Infrastructure-owned
+TLS and secret dependencies. Roll back only after draining or stopping the
+learning workers and disabling managed mode on both API and workers; preserve
+the journal and key, and reconcile in-flight calls. Legacy Microsoft Learn
+settings are separate and are not automatically migrated. Do not resume releases
+or mutate the cluster as part of this documentation.
 
 ```bash
 python -m venv .venv
@@ -47,7 +92,7 @@ docker compose --profile tools run --rm ingest https://example.com/ `
 
 The helper shares the fetch container's network namespace, so its local Trawler
 port is **8080**, not host port 8090. Only this one-shot helper receives the
-Lighthouse session cookie. The fetch service receives no credentials.
+Lighthouse session cookie. The URL-fetch service receives no Lighthouse credentials.
 Do not share `docker compose config` output when operator credentials are set:
 Compose expands the helper's environment values.
 
@@ -127,10 +172,11 @@ seconds. Upload retries are separate from fetch retries. Handoff status is
 operator-reported submission status, not proof that Lighthouse finished indexing.
 No background crawling or automatic recursive retries run.
 
-The API has **no public authentication layer**: keep it loopback-only or private
-behind an explicit operator port-forward. Do not publish an ingress or expose it
-to untrusted clients. Stored URLs/content may be sensitive; avoid URLs containing
-credentials in query parameters and keep the state directory private.
+The acquisition API has **no public authentication layer**: keep it loopback-only
+or private behind an explicit operator port-forward. The separate connector API
+requires the private service token. Do not publish an ingress or expose either
+API to untrusted clients. Stored URLs/content may be sensitive; avoid URLs
+containing credentials in query parameters and keep the state directory private.
 
 ## Enforced acquisition boundary
 
