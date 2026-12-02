@@ -19,7 +19,7 @@ requires HTTPS with certificate validation; the existing private HTTP Kubernetes
 Service does not meet that requirement. Do not expose Trawler publicly.
 
 Store both secrets in approved local-only or Vault-backed workflows, never in
-Git. User API keys are encrypted with AES-GCM in the Trawler SQLite journal;
+Git. User API keys are encrypted with AES-GCM in the Trawler state store;
 the encryption key is not stored there. The journal also contains connector
 metadata and retained MCP results, which may contain sensitive data and are not
 encrypted by this feature. Protect filesystem access, backups and transport.
@@ -40,9 +40,10 @@ possibly completed external calls before any restart. No live restore has been
 validated for this feature.
 
 Production remains gated on a private HTTPS endpoint with trusted certificates,
-restricted service access, persisted single-writer journal, secret provisioning,
-tested backups and recovery, and owner-verified end-to-end acceptance. Configure
-the application image and Fleet release separately from Infrastructure-owned
+restricted service access, durable state, secret provisioning, tested backups
+and recovery, and owner-verified end-to-end acceptance. PostgreSQL also requires
+an isolated database role and authenticated, encrypted database transport.
+Configure the application image and Fleet release separately from Infrastructure-owned
 TLS and secret dependencies. Roll back only after draining or stopping the
 learning workers and disabling managed mode on both API and workers; preserve
 the journal and key, and reconcile in-flight calls. Legacy Microsoft Learn
@@ -61,6 +62,21 @@ Local service binding defaults to `127.0.0.1:8080`. `docker compose up --build`
 exposes `127.0.0.1:8090` and retains the acquisition journal in a named volume.
 The container uses a non-root UID. It needs no model, database, object-store,
 Kubernetes or Lighthouse credentials.
+
+For PostgreSQL, supply a private `TRAWLER_DATABASE_URL` using the
+`postgresql://` or `postgres://` scheme. The application creates its own
+tables in the configured database's default schema; use a dedicated database
+and least-privilege role with permission to create those tables. PostgreSQL
+takes precedence over `TRAWLER_STATE_PATH`, without falling back to SQLite if
+it is unavailable. The Compose service forwards `TRAWLER_DATABASE_URL` from
+the local environment; Compose does not create PostgreSQL. Supply a hostname
+reachable from the container and do not share expanded Compose configuration,
+which can contain the database password.
+
+Switching a running installation is a data migration, not merely an environment
+change. Follow the [storage runbook](../Infrastructure/docs/runbooks/trawler-storage.md);
+the PostgreSQL option does not copy an existing SQLite journal automatically.
+Keep the connector encryption key in Vault separately from the database.
 
 ### Docker-only local setup (PowerShell)
 
@@ -207,12 +223,36 @@ The journal survived a verified pod replacement with both migrated and newly
 created success/failure records. Storage is node-local, not replicated; the
 capacity request is not a hard quota and automatic retention is not implemented.
 See the [storage and recovery runbook](../Infrastructure/docs/runbooks/trawler-storage.md).
-The workload disables service-account token mounting and receives no backing-store
-credentials. Keep the acquisition API private; do not add a public ingress.
+The current SQLite workload disables service-account token mounting and receives
+no backing-store credentials. A PostgreSQL deployment needs its own protected
+database credentials. Keep the acquisition API private; do not add a public
+ingress.
 
 ## Validation
 
 `python -m pytest` runs the isolated boundary, operational API and handoff tests.
+PostgreSQL-specific tests require `TRAWLER_TEST_DATABASE_URL` pointing to an
+isolated test database whose role can create and drop test schemas; otherwise
+they are skipped. Never use a production database for tests.
+The connector API lifecycle, authentication, credential rotation and ambiguous
+call handling run against both SQLite and PostgreSQL. PostgreSQL coverage also
+includes acquisition retry/handoff persistence, concurrent call deduplication
+and guarded SQLite migration.
+
+On 2026-12-02, 110 tests passed with an isolated PostgreSQL 17 instance and a
+non-superuser application role. The repository Dockerfile also built on ARM64.
+That container passed a real public HTTPS acquisition, private-target rejection
+and authenticated connector management through a certificate-verified HTTPS
+test endpoint. A synthetic database was dumped, age-encrypted, decrypted on the
+independent Orange Pi and restored into a separate database. All acquisition,
+encrypted-credential and call-record rows matched; credential decryption, owner
+isolation and retained call results worked after restarting the container
+against the restored database. The test used disposable credentials and
+removed its containers, databases and plaintext artifacts. External MCP
+execution is mocked in the API regression suite; this is not live
+Lighthouse/Chartroom or production acceptance, and no production release was
+resumed by these tests.
+
 `tests/integration_lighthouse.py` is an explicit sibling-repository integration
 check (not collected by the standalone suite). From this repo, using the
 Lighthouse development environment:
