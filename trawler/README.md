@@ -14,9 +14,12 @@ configured. Lighthouse additionally requires `MARINA_CONVERSATIONS_ENABLED`,
 `MARINA_TRAWLER_CONNECTOR_TOKEN`. The two service tokens must match and contain
 at least 32 printable ASCII characters. Generate the encryption key as 32 random
 bytes encoded with standard Base64; keep it separate from the token and journal.
-For local development only, loopback HTTP is allowed. Other connector traffic
-requires HTTPS with certificate validation; the existing private HTTP Kubernetes
-Service does not meet that requirement. Do not expose Trawler publicly.
+The current Lighthouse connector client allows loopback HTTP but otherwise
+enforces HTTPS with certificate validation. Private Lighthouse-to-Trawler HTTPS
+is no longer a rollout prerequisite; using the existing private HTTP Kubernetes
+Service for managed connectors still requires a separate client implementation
+change. HTTP leaves service tokens, connector credentials and results
+unencrypted in transit. Do not expose Trawler publicly.
 
 Store both secrets in approved local-only or Vault-backed workflows, never in
 Git. User API keys are encrypted with AES-GCM in the Trawler state store;
@@ -39,12 +42,16 @@ restoring an older journal may lose those IDs, so suspend workers and reconcile
 possibly completed external calls before any restart. No live restore has been
 validated for this feature.
 
-Production remains gated on a private HTTPS endpoint with trusted certificates,
-restricted service access, durable state, secret provisioning, tested backups
+Production remains gated on restricted private service access,
+durable state, secret provisioning, tested backups
 and recovery, and owner-verified end-to-end acceptance. PostgreSQL also requires
-an isolated database role and authenticated, encrypted database transport.
+an isolated database role and password authentication over the private service.
+Database TLS is not a rollout prerequisite for the current internal deployment;
+database traffic is unencrypted, matching Lighthouse's existing server setup.
+HTTPS is also not a rollout prerequisite for the private Lighthouse-to-Trawler
+connection. Public acquisition URLs and external MCP endpoints remain HTTPS-only.
 Configure the application image and Fleet release separately from Infrastructure-owned
-TLS and secret dependencies. Roll back only after draining or stopping the
+service access and secret dependencies. Roll back only after draining or stopping the
 learning workers and disabling managed mode on both API and workers; preserve
 the journal and key, and reconcile in-flight calls. Legacy Microsoft Learn
 settings are separate and are not automatically migrated. Do not resume releases

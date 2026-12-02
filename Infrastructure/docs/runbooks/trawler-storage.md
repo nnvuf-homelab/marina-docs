@@ -41,19 +41,28 @@ storage initialization plan that satisfies the current production gates.
 
 Trawler can use PostgreSQL via `TRAWLER_DATABASE_URL`. This does not migrate
 the existing journal or change the current production deployment. Infrastructure
-owns database provisioning, TLS and Vault-backed credentials; Fleet owns the
+owns database provisioning and Vault-backed credentials; Fleet owns the
 Trawler environment and image reference. Use a dedicated Trawler database and
 role, not Lighthouse's application or administrator credentials. The role needs
-permission to create and modify Trawler's tables. Use authenticated TLS with
-certificate verification for database connections; the existing PostgreSQL
-service has not been validated for that requirement. Do not expose it publicly.
+permission to create and modify Trawler's tables. Verify password authentication
+with the dedicated role against the private PostgreSQL service. Database TLS
+and certificate verification are not rollout prerequisites for this internal
+connection, matching Lighthouse's existing server configuration (`ssl=off`).
+Database traffic is not encrypted in transit in this configuration. Do not
+expose the database publicly.
 
 The production connector recovery gate still requires separately protected
 off-node database and master-key backups and tested recovery. PostgreSQL's
 local-path PVC is not a backup, and the existing Lighthouse backup must not be
 assumed to cover a separate Trawler database. No backup jobs are enabled by this
-change. Private HTTPS for Lighthouse-to-Trawler and the remaining connector
-acceptance gates also remain required.
+change. HTTPS for the private Lighthouse-to-Trawler connection is not a rollout
+prerequisite. Private HTTP leaves service tokens, connector credentials and
+results unencrypted in transit; keep this service internal. The current
+Lighthouse connector client still rejects non-loopback HTTP, so using the
+private HTTP Service for managed connectors requires a separate implementation
+change. Authentication, owner isolation, recovery and the remaining connector
+acceptance gates remain required. Public acquisition URLs and external MCP
+endpoints remain HTTPS-only.
 
 ### Published implementation and backup tooling
 
@@ -88,7 +97,7 @@ Transfers exceeding 256 MiB or ten minutes fail explicitly; review capacity
 before the database approaches these limits.
 
 Run from the Windows workspace after production database initialization and
-the transport/recovery gates are satisfied:
+the database-authentication and recovery gates are satisfied:
 
 ```powershell
 python Infrastructure\scripts\trawler-backup.py `
@@ -104,11 +113,12 @@ files, and refusal to prune an unverified archive. Disposable databases and
 test archives were removed. This is not a production backup or credential
 decryption acceptance.
 
-At this checkpoint the production PostgreSQL server still reports `ssl=off`,
-the `trawler` database is absent, and Trawler remains stopped. No scheduled
-Trawler backup is installed. The documented verified database-TLS prerequisite
-is therefore still unsatisfied; neither the independent recovery drill nor an
-image promotion satisfies it.
+At this checkpoint the `trawler` database is absent and Trawler remains stopped.
+No scheduled Trawler backup is installed. The operator removed database TLS as
+a rollout prerequisite on 2026-12-02; the server's `ssl=off` setting is not a
+blocker. Dedicated-role authentication, production backup/restore verification
+and controlled startup remain required. This documentation change does not
+initialize the database, activate backups or resume the release.
 
 ### Controlled migration
 
