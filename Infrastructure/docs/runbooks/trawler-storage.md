@@ -20,8 +20,24 @@
   backup, a separately provisioned destination, and a controlled restore.
 
 The acquisition API remains private, without an Ingress or service-account
-token. NetworkPolicy manifests alone do not provide isolation on this
-cluster's Flannel configuration.
+token. Flannel itself does not enforce NetworkPolicy; actual enforcement by
+the K3s policy controller must be verified, not assumed.
+
+## Private ingress verification - 2026-12-04
+
+Infrastructure `2d34fcc` selects `fetch-worker` and permits TCP 8080 from
+Lighthouse pods in `marina-core` and Prometheus pods in `monitoring`. A
+temporary, isolated pod test first verified both allowed and denied connections
+with the live K3s policy controller. After reconciliation, the actual Lighthouse
+and Prometheus pods reached `/ready`; a `marina-mcp` pod that could reach the
+Service before the policy could not reach it afterward. The Trawler pod stayed
+Ready. This restricts pod traffic but does not protect against privileged nodes
+or principals that can create pods with trusted labels.
+
+The internal HTTP-capable Trawler and Lighthouse images were promoted by Fleet
+PRs #91 and #92. Managed connector secrets and feature flags remain disabled;
+the independently saved connector key still requires recovery verification
+before enablement.
 
 ## PostgreSQL rollout - 2026-12-03
 

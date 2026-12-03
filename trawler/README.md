@@ -26,10 +26,12 @@ validation and loopback HTTP continue to work without these settings.
 The Trawler setting permits authenticated connector requests over HTTP from
 any reachable client; it does not verify the caller is internal. Service DNS is
 not proof of network isolation. Keep Trawler private and restrict access by
-enforceable network controls. Flannel does not enforce the committed
-NetworkPolicies. HTTP leaves service tokens, connector credentials and results
-unencrypted in transit. Do not expose Trawler publicly. These settings alone do
-not enable managed connectors.
+enforceable network controls. The K3s NetworkPolicy controller was verified
+separately from Flannel on 2026-12-04; the Trawler policy allows Lighthouse and
+Prometheus pods only. Policies do not protect against privileged nodes or
+principals able to impersonate allowed pod labels. HTTP leaves service tokens,
+connector credentials and results unencrypted in transit. Do not expose Trawler
+publicly. These settings alone do not enable managed connectors.
 
 Store both secrets in approved local-only or Vault-backed workflows, never in
 Git. User API keys are encrypted with AES-GCM in the Trawler state store;
