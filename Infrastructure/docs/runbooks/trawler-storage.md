@@ -8,40 +8,58 @@
   Both objects disable Flux pruning. This does not prevent manual deletion.
 - Fleet owns the workload mount and rollout settings in
   [the Trawler HelmRelease](https://github.com/nnvuf-homelab/fleet/blob/main/apps/trawler/release.yaml).
-- The single replica mounts `/var/lib/trawler`; the journal is
-  `acquisitions.sqlite3`. Pod `fsGroup: 65532` permits non-root writes.
-  `Recreate` avoids overlapping writers during upgrades, at the cost of brief
-  downtime. Do not scale this SQLite service above one replica.
+- The single replica uses the dedicated `trawler` PostgreSQL database through
+  the Vault-backed `trawler-credentials` Secret. It retains the
+  `/var/lib/trawler` PVC mount and `fsGroup: 65532`; `Recreate` causes brief
+  downtime during upgrades. Keep one replica.
 - Storage is `2Gi`, `ReadWriteOnce`, `local-path`, bound to `windows-master`.
-  The request is not a hard filesystem quota. There is no automatic journal
-  retention or backup schedule yet; monitor host disk space and journal growth.
-  Do not assume online expansion is supported by this StorageClass.
+  The PVC is retained, but PostgreSQL stores the current journal on the
+  PostgreSQL server's separate local-path volume. Monitor disk and database
+  growth; do not assume online expansion is supported by this StorageClass.
 - There is no cross-node failover. Moving to another node requires a verified
   backup, a separately provisioned destination, and a controlled restore.
 
-The acquisition API remains private, without an Ingress, service-account token
-or backing-store credentials. NetworkPolicy manifests alone do not provide
-isolation on this cluster's Flannel configuration.
+The acquisition API remains private, without an Ingress or service-account
+token. NetworkPolicy manifests alone do not provide isolation on this
+cluster's Flannel configuration.
 
-## Operator-requested stop and journal removal - 2026-12-02
+## PostgreSQL rollout - 2026-12-03
+
+Fleet `3889631` supplies the database Secret and the promoted image below.
+The HelmRelease was resumed after initialization and backup verification.
+The Ready `fetch-worker` pod ran on the NVIDIA `windows-master` node, with the
+retained PVC mounted. The dedicated role authenticated to PostgreSQL; the
+empty schema was initialized without migrating the deleted SQLite journal.
+
+A public `https://example.com/` acquisition returned 201 and a loopback target
+returned 422. Both persisted across a controlled deployment restart and were
+verified in PostgreSQL. The scheduled backup subsequently restored two
+acquisitions, zero connectors and zero connector calls on the Orange Pi.
+Managed MCP connectors remain disabled; connector key recovery and other
+connector acceptance gates have not been verified.
+
+The Windows Scheduled Task `Homelab-Trawler-Backup` runs daily at 02:00 local
+time as the configured user using S4U, with StartWhenAvailable and no overlapping
+runs. A run under that identity completed with exit code 0; check Task
+Scheduler's last result and the off-host receipt after each run. There is no
+separate failure alert. The task depends on Windows, the user account,
+`D:\Workspace\homelab\Infrastructure\scripts\trawler-backup.py`, kubeconfig,
+the dedicated SSH key, and the Orange Pi being available.
+
+## Historical: operator-requested stop and journal removal - 2026-12-02
 
 The operator requested permanent removal of the live SQLite journal and its
 local snapshot. The journal contained 12 acquisitions and no connector or
 connector-call tables. Its PVC remains bound and was not deleted; no verified
 backup of the complete journal is known.
 
-Trawler's Deployment is scaled to zero. Its HelmRelease is suspended and has
-the in-cluster annotation `kustomize.toolkit.fluxcd.io/reconcile: disabled`,
-so Fleet continues reconciling other releases while leaving this hold intact.
-Fleet's Git configuration still requests a running Trawler: do not remove the
-annotation or resume the HelmRelease without an explicitly approved recovery and
-storage initialization plan that satisfies the current production gates.
+At that time the Deployment was scaled to zero and the HelmRelease held.
+The hold was subsequently released as described above.
 
-## PostgreSQL option (not yet deployed)
+## PostgreSQL configuration
 
-Trawler can use PostgreSQL via `TRAWLER_DATABASE_URL`. This does not migrate
-the existing journal or change the current production deployment. Infrastructure
-owns database provisioning and Vault-backed credentials; Fleet owns the
+Trawler uses PostgreSQL via `TRAWLER_DATABASE_URL`. Infrastructure owns
+database provisioning and Vault-backed credentials; Fleet owns the
 Trawler environment and image reference. Use a dedicated Trawler database and
 role, not Lighthouse's application or administrator credentials. The role needs
 permission to create and modify Trawler's tables. Verify password authentication
@@ -54,9 +72,9 @@ expose the database publicly.
 The production connector recovery gate still requires separately protected
 off-node database and master-key backups and tested recovery. PostgreSQL's
 local-path PVC is not a backup, and the existing Lighthouse backup must not be
-assumed to cover a separate Trawler database. No backup jobs are enabled by this
-change. HTTPS for the private Lighthouse-to-Trawler connection is not a rollout
-prerequisite. Private HTTP leaves service tokens, connector credentials and
+assumed to cover a separate Trawler database. The database backup does not
+include the connector master key. HTTPS for the private Lighthouse-to-Trawler
+connection is not a rollout prerequisite. Private HTTP leaves service tokens, connector credentials and
 results unencrypted in transit; keep this service internal. The current
 Lighthouse connector client still rejects non-loopback HTTP, so using the
 private HTTP Service for managed connectors requires a separate implementation
@@ -68,13 +86,12 @@ endpoints remain HTTPS-only.
 
 Trawler `9528ff1` publishes the PostgreSQL implementation. Shipyard run
 `46924155245` passed quality, source security, container publication and
-promotion, opening Fleet PR #90. This is publication evidence, not a production
-database switch.
+promotion, opening Fleet PR #90, which was merged.
 The published image is
 `ghcr.io/nnvuf-homelab/trawler@sha256:e1531121c4aeae5209a96dab92451f9c5773c7f3274c1ee86b6f68322c26ae01`.
 
-Infrastructure's `scripts/trawler-backup.py` is a dedicated operator-run
-PostgreSQL backup workflow, separate from Lighthouse's backup. It streams only
+Infrastructure's `scripts/trawler-backup.py` is a dedicated scheduled or
+operator-run PostgreSQL backup workflow, separate from Lighthouse's backup. It streams only
 the `trawler` database from `lighthouse-postgres-0` through the authenticated
 Kubernetes exec connection and SSH to `HwHiAiUser@192.168.2.52`. The remote host
 encrypts directly into a private partial file in `~/trawler-backups`, using the
@@ -106,18 +123,17 @@ python Infrastructure\scripts\trawler-backup.py `
   --acknowledge-production
 ```
 
-The exact backup runner passed an isolated Orange Pi integration drill with
+The backup runner also passed an isolated Orange Pi integration drill with
 synthetic acquisition, encrypted-byte and durable-call rows. The drill also
 verified seven-day pruning, preservation of current archives and unrelated
 files, and refusal to prune an unverified archive. Disposable databases and
-test archives were removed. This is not a production backup or credential
-decryption acceptance.
+test archives were removed. This drill did not verify connector credential
+decryption.
 
 The operator removed database TLS as a rollout prerequisite on 2026-12-02;
-the server's `ssl=off` setting is not a blocker. Production backup/restore
-verification and controlled startup remain required.
+the server's `ssl=off` setting is not a blocker.
 
-### Dedicated database provisioned - 2026-12-02
+### Historical: dedicated database provisioned - 2026-12-02
 
 The operator explicitly authorized creation of the `trawler` database and role
 on the existing PostgreSQL server. The database is owned by `trawler`; the role
@@ -128,10 +144,10 @@ Lighthouse's `marina` database and role were not modified.
 
 Verified password-authenticated TCP login, rejection of an incorrect password,
 database ownership and transactional create/insert/read permissions. The write
-probe was rolled back: no application tables have been initialized. The former
+probe was rolled back; application tables were initialized later. The former
 SQLite journal was explicitly deleted, so there is no journal to migrate.
-Trawler remains at zero replicas; no backup schedule or application rollout
-was activated. Lighthouse API and worker both remained Ready at 1/1.
+At that point Trawler remained at zero replicas with no backup schedule.
+Lighthouse API and worker both remained Ready at 1/1.
 
 The initial helper pods scheduled on `orangepi-worker` could not resolve the
 PostgreSQL Service or reach its pod IP. Provisioning instead ran through
@@ -140,7 +156,7 @@ non-loopback IP for password-authentication verification. This does not prove
 application-to-database connectivity from other pods. All three temporary helper
 Jobs and their pods were removed.
 
-### Cross-node database connectivity - 2026-12-03
+### Historical: cross-node database connectivity - 2026-12-03
 
 After an operator-requested K3s control-plane restart, node-pinned PostgreSQL
 client Jobs on `windows-master` and `orangepi-worker` each completed four
@@ -157,10 +173,13 @@ was running the port-registration watcher documented in Infrastructure's
 WSL2 architecture ADR. The check did not establish the cause of the earlier
 concurrent backend changes or verify behavior after a Windows reboot.
 Lighthouse's worker had intermittent model readiness failures before the
-restart and recovered to Ready afterward. Trawler remains stopped; production
-backup and release gates are unchanged.
+restart and recovered to Ready afterward. Trawler was still stopped at the
+time of these checks; the subsequent rollout is recorded above.
 
-### Controlled migration
+### Controlled migration from a separate SQLite journal
+
+This procedure applies to a future separately authorized migration, not the
+current deployment; the former production journal has been deleted.
 
 Do not set the production database URL until the new image and dependencies
 are ready and a migration is explicitly authorized. Before switching, satisfy
@@ -191,7 +210,7 @@ reconcile external calls first; reverse migration is not implemented. Do not
 delete the retained PVC. Review database capacity and the impact on Lighthouse
 before sharing its PostgreSQL server.
 
-## Accepted migration - 2026-11-03
+## Historical: accepted SQLite migration - 2026-11-03
 
 Infrastructure `c2faf8a` provisioned the PVC. Fleet `1ed6e58` added the mount;
 `cad6dce` explicitly cleared the obsolete rolling-update configuration.
@@ -223,16 +242,17 @@ Verified evidence:
 
 The workstation's local session recovery artifacts are
 `trawler-pre-pvc.sqlite3`, `trawler-pvc-migration.json` and
-`trawler-pvc-acceptance.json`. Keep the backup private and retain it until a
-newer verified backup supersedes it. A local copy is not off-host recovery.
-These artifacts are not stored in Git.
+`trawler-pvc-acceptance.json` were not stored in Git. The SQLite journal and
+local snapshot were subsequently removed at the operator's request.
 
 Routine readiness, retry and alert responses are summarized in
-[MARINA operations](marina-operations.md#trawler). The Lighthouse backup timer
-does not include Trawler's journal; retain its separate SQLite backup until
-independent journal custody is verified.
+[MARINA operations](marina-operations.md#trawler).
 
-## Backup, restore and rollback
+## Historical: SQLite backup, restore and rollback
+
+These steps describe the former SQLite deployment, not the current PostgreSQL
+database. Do not switch back to SQLite after PostgreSQL accepts writes; reverse
+migration is not implemented. Preserve the PostgreSQL data and retained PVC.
 
 1. Use SQLite's online backup API for a consistent snapshot; do not copy a live
    database file directly. Validate the snapshot with `PRAGMA quick_check`,
@@ -249,10 +269,10 @@ independent journal custody is verified.
    hide the retained history and lose new container-local records on restart.
    Never delete the bound claim or namespace to repair a rollout.
 
-## Subsequent controlled-ingestion acceptance - 2026-11-03
+## Historical: subsequent controlled-ingestion acceptance - 2026-11-03
 
 Fleet PR #22 merged as `7451129`, deploying the validated-address fallback fix
-from Trawler `2bea1f7`. The image is now
+from Trawler `2bea1f7`. The image at that time was
 `ghcr.io/nnvuf-homelab/trawler@sha256:13f6b3e77a682b241eb1f0067a9d2c3a63f1eb9d8bd46dae9dcab8fa54871e1f`.
 Helm reconciliation passed with the same PVC UID, mount, group and Recreate
 strategy. Historical records and SQLite integrity remained intact.

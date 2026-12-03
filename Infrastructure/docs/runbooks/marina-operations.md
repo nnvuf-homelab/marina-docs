@@ -272,11 +272,12 @@ Two-user isolation and client silent renewal remain separately tracked gates.
 
 `fetch-worker` in `marina-fetch` is a private manual operator helper; it has no
 public ingress or automatic consumers. Keep one replica with Recreate and the
-retained SQLite PVC. Check `/ready`, acquisition outcome/error and journal
-integrity; retry retained acquisition handoff with the user's current session
+retained PVC. Its current journal is in the dedicated PostgreSQL database.
+Check `/ready`, acquisition outcome/error and the database backup receipt;
+retry retained acquisition handoff with the user's current session
 without giving the service Lighthouse credentials. Private/LAN URL refusal is
 intentional; do not bypass target validation to repair a failed fetch.
 The journal retains normalized text/provenance, not a complete HTML/image
-archive. Follow the [storage runbook](trawler-storage.md) for SQLite online
-backup and controlled restore. The Lighthouse backup command does **not** cover
-this journal; its separate off-host backup/custody remains an activation gate.
+archive. Follow the [storage runbook](trawler-storage.md) for the separate
+encrypted PostgreSQL backup and recovery precautions. The Lighthouse backup
+command does **not** cover this database. Managed MCP connectors remain disabled.
