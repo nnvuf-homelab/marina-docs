@@ -74,11 +74,12 @@ off-node database and master-key backups and tested recovery. PostgreSQL's
 local-path PVC is not a backup, and the existing Lighthouse backup must not be
 assumed to cover a separate Trawler database. The database backup does not
 include the connector master key. HTTPS for the private Lighthouse-to-Trawler
-connection is not a rollout prerequisite. Private HTTP leaves service tokens, connector credentials and
-results unencrypted in transit; keep this service internal. The current
-Lighthouse connector client still rejects non-loopback HTTP, so using the
-private HTTP Service for managed connectors requires a separate implementation
-change. Authentication, owner isolation, recovery and the remaining connector
+connection is not a rollout prerequisite. Private HTTP leaves service tokens,
+connector credentials and results unencrypted in transit; keep this service
+internal. Updated application images support explicitly opted-in internal
+HTTP but must be promoted before this is available in production; see the
+[connector setup](../../../trawler/README.md#managed-mcp-connectors).
+Authentication, owner isolation, recovery and the remaining connector
 acceptance gates remain required. Public acquisition URLs and external MCP
 endpoints remain HTTPS-only.
 

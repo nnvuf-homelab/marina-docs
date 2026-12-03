@@ -14,12 +14,22 @@ configured. Lighthouse additionally requires `MARINA_CONVERSATIONS_ENABLED`,
 `MARINA_TRAWLER_CONNECTOR_TOKEN`. The two service tokens must match and contain
 at least 32 printable ASCII characters. Generate the encryption key as 32 random
 bytes encoded with standard Base64; keep it separate from the token and journal.
-The current Lighthouse connector client allows loopback HTTP but otherwise
-enforces HTTPS with certificate validation. Private Lighthouse-to-Trawler HTTPS
-is no longer a rollout prerequisite; using the existing private HTTP Kubernetes
-Service for managed connectors still requires a separate client implementation
-change. HTTP leaves service tokens, connector credentials and results
-unencrypted in transit. Do not expose Trawler publicly.
+For private Kubernetes Service HTTP, the updated Lighthouse and Trawler images
+must both be promoted before configuring
+`MARINA_TRAWLER_CONNECTOR_ALLOW_INTERNAL_HTTP=true` and
+`TRAWLER_CONNECTOR_ALLOW_INTERNAL_HTTP=true`, respectively. Both settings default
+to false. Lighthouse allows non-loopback HTTP only for a fully qualified
+`<service>.<namespace>.svc.cluster.local` hostname, such as
+`http://fetch-worker.marina-fetch.svc.cluster.local:8080`. HTTPS with certificate
+validation and loopback HTTP continue to work without these settings.
+
+The Trawler setting permits authenticated connector requests over HTTP from
+any reachable client; it does not verify the caller is internal. Service DNS is
+not proof of network isolation. Keep Trawler private and restrict access by
+enforceable network controls. Flannel does not enforce the committed
+NetworkPolicies. HTTP leaves service tokens, connector credentials and results
+unencrypted in transit. Do not expose Trawler publicly. These settings alone do
+not enable managed connectors.
 
 Store both secrets in approved local-only or Vault-backed workflows, never in
 Git. User API keys are encrypted with AES-GCM in the Trawler state store;

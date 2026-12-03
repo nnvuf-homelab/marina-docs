@@ -35,8 +35,9 @@ Trawler journal; do not restore an older journal and resume queued turns without
 reconciling potentially completed calls first.
 
 See [Trawler's connector configuration and recovery gates](../trawler/README.md#managed-mcp-connectors)
-before any rollout. Secure service-to-service TLS, backup/restore acceptance,
-release ordering and live end-to-end verification remain required.
+before any rollout. Restricted private service access, backup/restore acceptance, release ordering
+and live end-to-end verification remain required. Private service-to-service
+TLS is not a rollout prerequisite; the HTTP trade-offs are documented there.
 
 ## Use case and scope
 
