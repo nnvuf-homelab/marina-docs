@@ -14,8 +14,8 @@ configured. Lighthouse additionally requires `MARINA_CONVERSATIONS_ENABLED`,
 `MARINA_TRAWLER_CONNECTOR_TOKEN`. The two service tokens must match and contain
 at least 32 printable ASCII characters. Generate the encryption key as 32 random
 bytes encoded with standard Base64; keep it separate from the token and journal.
-For private Kubernetes Service HTTP, the updated Lighthouse and Trawler images
-must both be promoted before configuring
+For private Kubernetes Service HTTP, compatible Lighthouse and Trawler images
+must be promoted before configuring
 `MARINA_TRAWLER_CONNECTOR_ALLOW_INTERNAL_HTTP=true` and
 `TRAWLER_CONNECTOR_ALLOW_INTERNAL_HTTP=true`, respectively. Both settings default
 to false. Lighthouse allows non-loopback HTTP only for a fully qualified
@@ -51,12 +51,15 @@ implemented: replacing the key alone breaks existing credentials. Individual
 users can replace their API keys, which disables the connector and clears tool
 permissions until rediscovery. Retained call IDs are required to prevent replay;
 restoring an older journal may lose those IDs, so suspend workers and reconcile
-possibly completed external calls before any restart. No live restore has been
-validated for this feature.
+possibly completed external calls before any restart. The 2026-12-04 key check decrypted a synthetic connector in a restored local
+SQLite snapshot using the separately recovered key; the independent PostgreSQL
+backup restore verified acquisition rows. A production connector credential
+has not yet been restored and decrypted on the backup host.
 
-Production remains gated on restricted private service access,
-durable state, secret provisioning, tested backups
-and recovery, and owner-verified end-to-end acceptance. PostgreSQL also requires
+Managed mode was enabled in production on 2026-12-04. Live service-level tests
+verified authentication, synthetic-owner isolation and discovery of Microsoft
+Learn tools; authenticated user-session approval and execution remain to be
+accepted. PostgreSQL requires
 an isolated database role and password authentication over the private service.
 Database TLS is not a rollout prerequisite for the current internal deployment;
 database traffic is unencrypted, matching Lighthouse's existing server setup.

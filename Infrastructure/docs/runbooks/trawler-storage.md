@@ -35,9 +35,19 @@ Ready. This restricts pod traffic but does not protect against privileged nodes
 or principals that can create pods with trusted labels.
 
 The internal HTTP-capable Trawler and Lighthouse images were promoted by Fleet
-PRs #91 and #92. Managed connector secrets and feature flags remain disabled;
-the independently saved connector key still requires recovery verification
-before enablement.
+PRs #91 and #92. Infrastructure `e654d2a` synchronizes the connector key and
+matching service token from Vault. Fleet `758fc85` configured Trawler's private
+connector API; `db047d3` enabled managed mode on Lighthouse roles.
+Authenticated internal requests succeeded; missing and invalid tokens were
+rejected. A temporary synthetic connector verified owner isolation and
+discovered three Microsoft Learn tools before removal. User-session approval
+and execution remain unverified.
+
+The operator reported that the independently recovered key matched the Vault
+key and decrypted a restored synthetic connector in a local test. A scheduled
+production PostgreSQL backup after enablement restored two acquisitions and
+zero connectors/calls on the Orange Pi; this is not a restore test of a
+production connector credential.
 
 ## PostgreSQL rollout - 2026-12-03
 
@@ -51,8 +61,8 @@ A public `https://example.com/` acquisition returned 201 and a loopback target
 returned 422. Both persisted across a controlled deployment restart and were
 verified in PostgreSQL. The scheduled backup subsequently restored two
 acquisitions, zero connectors and zero connector calls on the Orange Pi.
-Managed MCP connectors remain disabled; connector key recovery and other
-connector acceptance gates have not been verified.
+Managed MCP connectors were still disabled at this point; later enablement
+and recovery evidence are recorded above.
 
 The Windows Scheduled Task `Homelab-Trawler-Backup` runs daily at 02:00 local
 time as the configured user using S4U, with StartWhenAvailable and no overlapping

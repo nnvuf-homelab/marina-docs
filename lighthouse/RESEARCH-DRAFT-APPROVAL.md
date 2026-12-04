@@ -9,9 +9,10 @@ This feature extends the [Lighthouse development plan](DEVELOPMENT-PLAN.md).
 
 ## Managed MCP connector work in progress
 
-The Trawler-managed connector implementation is disabled by default and is not
-approved for production rollout. Lighthouse plans calls and records the owner's
-approval; Trawler owns connector credentials, discovery and external MCP calls.
+The Trawler-managed connector implementation is enabled in production as of
+2026-12-04; authenticated user-session approval and execution remain unverified.
+Lighthouse plans calls and records the owner's approval; Trawler owns connector
+credentials, discovery and external MCP calls.
 Chartroom displays the connector endpoint, tool and exact JSON arguments before
 approval. Tool permissions and connector configuration are per owner. The model
 may include private information in its proposed arguments, so the owner must

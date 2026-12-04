@@ -270,8 +270,8 @@ Two-user isolation and client silent renewal remain separately tracked gates.
 
 ## Trawler
 
-`fetch-worker` in `marina-fetch` is a private manual operator helper; it has no
-public ingress or automatic consumers. Keep one replica with Recreate and the
+`fetch-worker` in `marina-fetch` has no public ingress. Lighthouse uses it for
+managed MCP connectors. Keep one replica with Recreate and the
 retained PVC. Its current journal is in the dedicated PostgreSQL database.
 Check `/ready`, acquisition outcome/error and the database backup receipt;
 retry retained acquisition handoff with the user's current session
@@ -280,4 +280,5 @@ intentional; do not bypass target validation to repair a failed fetch.
 The journal retains normalized text/provenance, not a complete HTML/image
 archive. Follow the [storage runbook](trawler-storage.md) for the separate
 encrypted PostgreSQL backup and recovery precautions. The Lighthouse backup
-command does **not** cover this database. Managed MCP connectors remain disabled.
+command does **not** cover this database. Managed connector user-session
+approval and execution still require acceptance.
